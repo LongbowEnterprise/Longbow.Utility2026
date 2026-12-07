@@ -22,7 +22,9 @@ public class FileLoggerProvider : LoggerProvider
     private readonly IDisposable? _loggerFilterReloadToken;
     private readonly IConfiguration? _config;
     private readonly Func<string, LogLevel, bool>? _customFilter;
+    private readonly object _writerLock = new();
     private FileLoggerOptions _options;
+    private bool _disposed;
 
     /// <summary>
     /// 
@@ -55,9 +57,18 @@ public class FileLoggerProvider : LoggerProvider
 
         _optionsReloadToken = optionsMonitor.OnChange(op =>
         {
-            _options = op;
-            _writer.Dispose();
-            _writer = new FileLoggerWriter(_options);
+            lock (_writerLock)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                var oldWriter = _writer;
+                _writer = new FileLoggerWriter(op);
+                _options = op;
+                oldWriter.Dispose();
+            }
         });
 
         _loggerFilterReloadToken = loggerFilterOptionsMonitor.OnChange(UpdateFilter);
@@ -70,8 +81,30 @@ public class FileLoggerProvider : LoggerProvider
     /// <returns>ILogger 实例</returns>
     public override ILogger CreateLogger(string categoryName)
     {
-        var scopeProvider = _options.IncludeScopes ? new LoggerExternalScopeProvider() : null;
-        return new FileLogger(categoryName, (category, logLevel) => Filter?.Invoke(category, logLevel) ?? true, scopeProvider, _config, _writer.WriteMessage);
+        lock (_writerLock)
+        {
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(FileLoggerProvider));
+            }
+
+            var scopeProvider = _options.IncludeScopes ? new LoggerExternalScopeProvider() : null;
+            return new FileLogger(categoryName, (category, logLevel) => Filter?.Invoke(category, logLevel) ?? true, scopeProvider, _config, WriteMessage);
+        }
+    }
+
+    private void WriteMessage(string message)
+    {
+        lock (_writerLock)
+        {
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(FileLoggerProvider));
+            }
+
+            // Resolve the current writer for every message and keep it alive until the write completes.
+            _writer.WriteMessage(message);
+        }
     }
 
     private void UpdateFilter(LoggerFilterOptions options)
@@ -160,6 +193,15 @@ public class FileLoggerProvider : LoggerProvider
 
         _loggerFilterReloadToken?.Dispose();
         _optionsReloadToken?.Dispose();
-        _writer.Dispose();
+        lock (_writerLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _writer.Dispose();
+        }
     }
 }
