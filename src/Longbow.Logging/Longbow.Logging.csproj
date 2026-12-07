@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Version>11.0.0</Version>
+    <Version>11.0.1</Version>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net6.0'">
@@ -25,8 +25,8 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <PackageReference Include="Microsoft.Extensions.Logging.Configuration" Version="$(NET10Version)" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="$(NET10Version)" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Configuration" Version="$(NET11Version)" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="$(NET11Version)" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
